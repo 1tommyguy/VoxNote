@@ -4,7 +4,13 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>VoxNote — Local-First Voice Notepad</title>
-  <!-- Favicon using your GitHub Logo -->
+  <!-- App Icons & Favicon using your GitHub Logo -->
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="VoxNote" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./IMG_7619.jpeg" />
+  <link rel="apple-touch-icon" href="https://raw.githubusercontent.com/1tommyguy/VoxNote/main/IMG_7619.jpeg" />
+  <link rel="icon" type="image/jpeg" href="./IMG_7619.jpeg" />
   <link rel="icon" type="image/jpeg" href="https://raw.githubusercontent.com/1tommyguy/VoxNote/main/IMG_7619.jpeg" />
   <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
@@ -92,10 +98,10 @@
           <!-- VoxNote Logo from GitHub (with offline fallback icon) -->
           <div class="w-10 h-10 rounded-xl bg-white border border-paper-200 overflow-hidden flex items-center justify-center shadow-sm shrink-0">
             <img
-              src="https://raw.githubusercontent.com/1tommyguy/VoxNote/main/IMG_7619.jpeg"
+              src="./IMG_7619.jpeg"
               alt="VoxNote Logo"
               class="w-full h-full object-cover"
-              onerror="this.style.display='none'; this.nextElementSibling.classList.remove('hidden');"
+              onerror="if(!this.dataset.fb){this.dataset.fb='1';this.src='https://raw.githubusercontent.com/1tommyguy/VoxNote/main/IMG_7619.jpeg';}else{this.style.display='none';this.nextElementSibling.classList.remove('hidden');}"
             />
             <i class="fa-solid fa-microphone-lines text-amber-500 hidden"></i>
           </div>
@@ -273,10 +279,10 @@
           <!-- Home Screen Brand Banner Card -->
           <div class="flex items-center gap-3.5 p-3 rounded-2xl bg-white/80 border border-paper-200/80 shadow-2xs">
             <img
-              src="https://raw.githubusercontent.com/1tommyguy/VoxNote/main/IMG_7619.jpeg"
+              src="./IMG_7619.jpeg"
               alt="VoxNote App Logo"
               class="w-14 h-14 sm:w-16 sm:h-16 rounded-xl object-cover border border-paper-200 shrink-0"
-              onerror="this.parentElement.style.display='none'"
+              onerror="if(!this.dataset.fb){this.dataset.fb='1';this.src='https://raw.githubusercontent.com/1tommyguy/VoxNote/main/IMG_7619.jpeg';}else{this.parentElement.style.display='none';}"
             />
             <div class="min-w-0">
               <p class="text-xs font-semibold uppercase tracking-wider text-amber-700">VoxNote Studio</p>
