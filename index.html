@@ -1,0 +1,1341 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VoxNote — Local-First Voice Notepad</title>
+  <!-- Favicon using your GitHub Logo -->
+  <link rel="icon" type="image/jpeg" href="https://raw.githubusercontent.com/1tommyguy/VoxNote/main/IMG_7619.jpeg" />
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter & Newsreader for editorial warmth -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&display=swap" rel="stylesheet" />
+  <!-- Font Awesome Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            serif: ['Newsreader', 'Georgia', 'serif'],
+          },
+          colors: {
+            paper: {
+              50: '#FAF9F6',
+              100: '#F4F1EA',
+              200: '#E8E3D7',
+              300: '#D5CEC0',
+            },
+            ink: {
+              900: '#18181B',
+              700: '#3F3F46',
+              500: '#71717A',
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    /* Subtle custom scrollbars and recording pulse */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #D5CEC0;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #A8A29E;
+    }
+
+    @keyframes soundWave {
+      0%, 100% { transform: scaleY(0.35); }
+      50% { transform: scaleY(1); }
+    }
+    .wave-bar {
+      animation: soundWave 0.9s ease-in-out infinite;
+    }
+    .wave-bar:nth-child(2) { animation-delay: 0.15s; }
+    .wave-bar:nth-child(3) { animation-delay: 0.3s; }
+    .wave-bar:nth-child(4) { animation-delay: 0.45s; }
+    .wave-bar:nth-child(5) { animation-delay: 0.2s; }
+
+    [contenteditable="true"]:focus {
+      outline: none;
+    }
+  </style>
+</head>
+<body class="bg-paper-50 text-ink-900 font-sans antialiased selection:bg-amber-200/70 min-h-screen flex flex-col">
+
+  <!-- Toast Notification Container (Replaces alert) -->
+  <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- Top Navigation Header -->
+  <header class="sticky top-0 z-30 bg-paper-50/90 backdrop-blur-md border-b border-paper-200 px-4 sm:px-6 py-3">
+    <div class="max-w-7xl mx-auto flex items-center justify-between gap-3">
+      <!-- Brand + Mobile Sidebar Toggle -->
+      <div class="flex items-center gap-3">
+        <button id="mobile-vault-btn" class="lg:hidden p-2.5 rounded-xl bg-paper-100 hover:bg-paper-200 text-ink-700 transition" aria-label="Toggle Notes Vault">
+          <i class="fa-solid fa-bars-staggered"></i>
+        </button>
+        <div class="flex items-center gap-2.5">
+          <!-- VoxNote Logo from GitHub (with offline fallback icon) -->
+          <div class="w-10 h-10 rounded-xl bg-white border border-paper-200 overflow-hidden flex items-center justify-center shadow-sm shrink-0">
+            <img
+              src="https://raw.githubusercontent.com/1tommyguy/VoxNote/main/IMG_7619.jpeg"
+              alt="VoxNote Logo"
+              class="w-full h-full object-cover"
+              onerror="this.style.display='none'; this.nextElementSibling.classList.remove('hidden');"
+            />
+            <i class="fa-solid fa-microphone-lines text-amber-500 hidden"></i>
+          </div>
+          <div>
+            <div class="flex items-center gap-2">
+              <h1 class="font-bold text-lg tracking-tight text-ink-900">VoxNote</h1>
+              <span class="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-emerald-100 text-emerald-800">
+                <i class="fa-solid fa-shield-halved text-[10px]"></i> 100% Local
+              </span>
+            </div>
+            <p class="text-xs text-ink-500 hidden sm:block">Zero-server voice notepad &amp; instant formatter</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right Actions -->
+      <div class="flex items-center gap-2">
+        <button id="new-note-btn" class="px-3.5 py-2 rounded-xl bg-paper-100 hover:bg-paper-200 text-ink-900 text-sm font-medium transition flex items-center gap-2 cursor-pointer">
+          <i class="fa-solid fa-plus text-xs"></i>
+          <span>New Note</span>
+        </button>
+        <button id="export-md-btn" class="px-3.5 py-2 rounded-xl bg-ink-900 hover:bg-ink-700 text-paper-50 text-sm font-medium transition flex items-center gap-2 shadow-sm cursor-pointer">
+          <i class="fa-solid fa-download text-xs"></i>
+          <span class="hidden sm:inline">Export .md</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Workspace Layout -->
+  <div class="flex-1 max-w-7xl w-full mx-auto flex relative overflow-hidden">
+
+    <!-- Mobile Backdrop -->
+    <div id="sidebar-backdrop" class="fixed inset-0 bg-black/30 z-30 hidden lg:hidden"></div>
+
+    <!-- Left Sidebar: Local Notes Vault -->
+    <aside id="vault-sidebar" class="fixed lg:static inset-y-0 left-0 z-40 w-80 max-w-[85vw] bg-paper-100/95 lg:bg-paper-100/60 backdrop-blur-md border-r border-paper-200 flex flex-col transform -translate-x-full lg:translate-x-0 transition-transform duration-200 ease-out">
+      <div class="p-4 border-b border-paper-200 space-y-3">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-semibold uppercase tracking-wider text-ink-500">Local Vault (<span id="vault-count">0</span>)</span>
+          <button id="close-vault-btn" class="lg:hidden p-1.5 rounded-lg text-ink-500 hover:bg-paper-200">
+            <i class="fa-solid fa-xmark"></i>
+          </button>
+        </div>
+
+        <!-- Search Input -->
+        <div class="relative">
+          <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-ink-500 text-xs"></i>
+          <input id="search-input" type="text" placeholder="Search transcripts or tags..." class="w-full pl-8 pr-3 py-2 rounded-xl bg-paper-50 border border-paper-200 text-sm placeholder:text-ink-500 focus:outline-none focus:border-ink-900 transition" />
+        </div>
+
+        <!-- Tag Filter Pills -->
+        <div id="tag-filters" class="flex items-center gap-1.5 overflow-x-auto pb-1">
+          <!-- Populated dynamically -->
+        </div>
+      </div>
+
+      <!-- Notes List -->
+      <div id="notes-list" class="flex-1 overflow-y-auto p-3 space-y-2">
+        <!-- Populated dynamically -->
+      </div>
+
+      <!-- Storage Info Footer -->
+      <div class="p-3 border-t border-paper-200 text-[11px] text-ink-500 flex items-center justify-between">
+        <span>Saved in browser storage</span>
+        <span id="storage-badge" class="font-medium text-ink-700">Offline Ready</span>
+      </div>
+    </aside>
+
+    <!-- Center/Right Editor & Voice Studio -->
+    <main class="flex-1 flex flex-col min-w-0 bg-paper-50">
+
+      <!-- Voice Capture Control Bar -->
+      <section class="p-4 sm:px-8 sm:pt-6 sm:pb-4 border-b border-paper-200/80 bg-gradient-to-b from-paper-100/50 to-paper-50">
+        <div class="max-w-3xl mx-auto space-y-2.5">
+          <div class="rounded-2xl bg-white border border-paper-200 p-3.5 sm:p-4 shadow-sm flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+
+            <!-- Left: Mic Button & Status -->
+            <div class="flex items-center gap-3 flex-wrap">
+              <button id="record-btn" class="px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 active:scale-[0.99] text-white font-medium text-sm transition flex items-center justify-center gap-2.5 shadow-sm cursor-pointer">
+                <i id="record-icon" class="fa-solid fa-microphone"></i>
+                <span id="record-label">Start Dictating</span>
+              </button>
+
+              <button id="pause-btn" class="hidden px-3.5 py-2.5 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-900 font-medium text-sm transition items-center gap-2 cursor-pointer">
+                <i id="pause-icon" class="fa-solid fa-pause"></i>
+                <span id="pause-label">Pause</span>
+              </button>
+
+              <!-- Live Audio Visualizer Indicator -->
+              <div id="visualizer" class="hidden items-center gap-1 px-3 py-2 rounded-xl bg-rose-50 border border-rose-200/70">
+                <span class="w-1 h-4 bg-rose-500 rounded-full wave-bar"></span>
+                <span class="w-1 h-4 bg-rose-500 rounded-full wave-bar"></span>
+                <span class="w-1 h-4 bg-rose-500 rounded-full wave-bar"></span>
+                <span class="w-1 h-4 bg-rose-500 rounded-full wave-bar"></span>
+                <span class="w-1 h-4 bg-rose-500 rounded-full wave-bar"></span>
+                <span id="recording-timer" class="ml-1.5 text-xs font-mono font-semibold text-rose-700">00:00</span>
+              </div>
+            </div>
+
+            <!-- Right: Demo Simulator + Language Selector -->
+            <div class="flex items-center justify-between sm:justify-end gap-2">
+              <select id="lang-select" aria-label="Recognition Language" class="px-2.5 py-2 rounded-xl bg-paper-50 border border-paper-200 text-xs font-medium text-ink-700 focus:outline-none focus:border-ink-900">
+                <option value="en-US">English (US)</option>
+                <option value="en-GB">English (UK)</option>
+                <option value="es-ES">Español</option>
+                <option value="fr-FR">Français</option>
+                <option value="de-DE">Deutsch</option>
+              </select>
+
+              <button id="demo-btn" title="Simulate a realistic spoken voice ramble without needing a microphone" class="px-3 py-2 rounded-xl bg-paper-100 hover:bg-paper-200 text-ink-800 text-xs font-medium transition flex items-center gap-1.5 cursor-pointer">
+                <i class="fa-solid fa-wand-magic-sparkles text-amber-600"></i>
+                <span>Simulate Voice</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Auto-Clean on Stop Preference Bar -->
+          <div class="flex items-center justify-between px-1 text-xs text-ink-500">
+            <label for="auto-clean-toggle" class="inline-flex items-center gap-2 cursor-pointer select-none">
+              <input id="auto-clean-toggle" type="checkbox" checked class="w-3.5 h-3.5 rounded accent-ink-900 cursor-pointer" />
+              <span class="font-medium text-ink-700">Auto-clean on stop</span>
+              <span class="hidden sm:inline text-ink-400">— trims filler &amp; formats paragraphs while keeping Raw safe</span>
+            </label>
+          </div>
+
+          <!-- Live Interim Speech Banner -->
+          <div id="interim-box" class="hidden px-4 py-2.5 rounded-xl bg-amber-50/90 border border-amber-200/80 text-sm text-amber-950 flex items-start gap-2.5">
+            <i class="fa-solid fa-wave-square text-amber-600 mt-1 text-xs animate-pulse"></i>
+            <p id="interim-text" class="italic leading-relaxed">Listening...</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- Smart Local Transformation Toolbar -->
+      <section class="px-4 sm:px-8 py-3 border-b border-paper-200/70 bg-paper-50">
+        <div class="max-w-3xl mx-auto flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-1.5 flex-wrap">
+            <span class="text-xs font-semibold text-ink-500 mr-1 flex items-center gap-1">
+              <i class="fa-solid fa-sparkles text-amber-600"></i> Transform:
+            </span>
+            <button data-mode="clean" class="transform-btn px-3 py-1.5 rounded-xl text-xs font-medium bg-white border border-paper-200 hover:border-ink-900 text-ink-800 transition shadow-2xs cursor-pointer">
+              Clean Note
+            </button>
+            <button data-mode="checklist" class="transform-btn px-3 py-1.5 rounded-xl text-xs font-medium bg-white border border-paper-200 hover:border-ink-900 text-ink-800 transition shadow-2xs cursor-pointer">
+              Action Checklist
+            </button>
+            <button data-mode="summary" class="transform-btn px-3 py-1.5 rounded-xl text-xs font-medium bg-white border border-paper-200 hover:border-ink-900 text-ink-800 transition shadow-2xs cursor-pointer">
+              Bullet Summary
+            </button>
+            <button data-mode="email" class="transform-btn px-3 py-1.5 rounded-xl text-xs font-medium bg-white border border-paper-200 hover:border-ink-900 text-ink-800 transition shadow-2xs cursor-pointer">
+              Email Draft
+            </button>
+            <button id="revert-raw-btn" class="hidden px-2.5 py-1.5 rounded-xl text-xs font-medium text-ink-600 hover:text-ink-900 bg-paper-100 hover:bg-paper-200 transition cursor-pointer" title="Switch to exact unedited raw speech transcript">
+              <i class="fa-solid fa-code-commit mr-1"></i>Raw Transcript
+            </button>
+          </div>
+
+          <div class="flex items-center gap-1.5">
+            <button id="copy-btn" class="px-3 py-1.5 rounded-xl text-xs font-medium bg-paper-100 hover:bg-paper-200 text-ink-800 transition flex items-center gap-1.5 cursor-pointer">
+              <i class="fa-regular fa-copy"></i>
+              <span>Copy</span>
+            </button>
+            <button id="delete-note-btn" class="p-1.5 rounded-xl text-ink-500 hover:text-rose-600 hover:bg-rose-50 transition cursor-pointer" title="Delete Note">
+              <i class="fa-regular fa-trash-can"></i>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Editorial Document Canvas -->
+      <section class="flex-1 overflow-y-auto px-4 sm:px-8 py-6 sm:py-8">
+        <div class="max-w-3xl mx-auto space-y-5">
+
+          <!-- Home Screen Brand Banner Card -->
+          <div class="flex items-center gap-3.5 p-3 rounded-2xl bg-white/80 border border-paper-200/80 shadow-2xs">
+            <img
+              src="https://raw.githubusercontent.com/1tommyguy/VoxNote/main/IMG_7619.jpeg"
+              alt="VoxNote App Logo"
+              class="w-14 h-14 sm:w-16 sm:h-16 rounded-xl object-cover border border-paper-200 shrink-0"
+              onerror="this.parentElement.style.display='none'"
+            />
+            <div class="min-w-0">
+              <p class="text-xs font-semibold uppercase tracking-wider text-amber-700">VoxNote Studio</p>
+              <p class="text-xs sm:text-sm text-ink-600 leading-snug">Speak freely—your raw transcript stays saved safely while Auto-Clean formats your note on stop.</p>
+            </div>
+          </div>
+
+          <!-- Note Title & Metadata -->
+          <div class="space-y-2.5">
+            <input id="note-title" type="text" placeholder="Untitled Voice Note..." class="w-full bg-transparent text-2xl sm:text-3xl font-bold tracking-tight text-ink-900 placeholder:text-ink-300 focus:outline-none" />
+
+            <div class="flex flex-wrap items-center gap-3 text-xs text-ink-500">
+              <span id="note-timestamp" class="flex items-center gap-1.5">
+                <i class="fa-regular fa-clock"></i> Just now
+              </span>
+              <span>•</span>
+              <span id="word-count">0 words</span>
+              <span>•</span>
+              <span id="mode-badge" class="px-2 py-0.5 rounded-md bg-paper-200/70 text-ink-700 font-medium">Clean Note</span>
+
+              <!-- Tag Editor -->
+              <div class="flex items-center gap-1.5 ml-auto">
+                <i class="fa-solid fa-tag text-[11px] text-ink-400"></i>
+                <input id="note-tag-input" type="text" placeholder="Add tag (e.g. Work, Ideas)" class="bg-paper-100/80 border border-paper-200 rounded-lg px-2 py-1 text-xs text-ink-800 placeholder:text-ink-400 focus:outline-none focus:border-ink-900 w-36 sm:w-44" />
+              </div>
+            </div>
+          </div>
+
+          <hr class="border-paper-200" />
+
+          <!-- Subtle Comment / Scratchpad Note (Plain, non-intrusive, never appended onto by voice) -->
+          <div class="flex items-start gap-2 px-3 py-2 rounded-xl bg-paper-100/70 border border-paper-200/70 text-xs text-ink-500">
+            <i class="fa-regular fa-comment-dots mt-0.5 text-ink-400 shrink-0"></i>
+            <input id="note-comment" type="text" placeholder="Note / comment (kept separate from voice dictation)..." class="w-full bg-transparent text-xs text-ink-700 placeholder:text-ink-400 focus:outline-none" />
+          </div>
+
+          <!-- Interactive Checklist View (Shown when Action Checklist mode is active) -->
+          <div id="checklist-view" class="hidden space-y-2.5">
+            <div class="flex items-center justify-between mb-2">
+              <p class="text-xs font-medium text-ink-500">Click items to check off completed tasks, or switch back to text editing anytime.</p>
+              <button id="add-task-btn" class="text-xs font-medium text-amber-700 hover:text-amber-900 flex items-center gap-1 cursor-pointer">
+                <i class="fa-solid fa-plus"></i> Add item
+              </button>
+            </div>
+            <div id="checklist-items" class="space-y-2"></div>
+          </div>
+
+          <!-- Main Rich Text / Editorial Textarea -->
+          <div id="editor-wrapper" class="relative">
+            <textarea id="note-body" rows="14" placeholder="Tap 'Start Dictating' and speak naturally — or hit 'Simulate Voice' to test how VoxNote turns spoken thoughts into clean notes, checklists, summaries, and emails..." class="w-full bg-transparent font-serif text-lg sm:text-[19px] leading-relaxed text-ink-900 placeholder:text-ink-400/80 placeholder:font-sans placeholder:text-base resize-none focus:outline-none"></textarea>
+          </div>
+
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    /**
+     * VoxNote — Client-Side Voice Notepad & Local Transformation Engine
+     * Zero backend, zero database, 100% browser storage & speech recognition.
+     */
+    (function () {
+      'use strict';
+
+      // =========================================================================
+      // 1. STATE & STORAGE MANAGEMENT
+      // =========================================================================
+      const STORAGE_KEY = 'voxnote_vault_v2';
+      const PREFS_KEY = 'voxnote_prefs_v1';
+
+      const DEMO_SAMPLES = [
+        "okay so quick brain dump after the client kickoff call we need to send over the revised design proposal by Thursday afternoon also remind me to follow up with Sarah about the Q3 marketing budget and check if the staging server is ready for Friday's demo oh and we should definitely schedule a 15 minute sync with the engineering team tomorrow morning so everyone is aligned on the launch timeline",
+        "note to self for the weekend product sprint first priority is fixing the mobile navigation drawer on Safari second we should add one click markdown export so users can back up their notes locally and finally let's record a 60 second demo video showing how voice transcription turns into an action checklist without any cloud servers",
+        "hi Marcus thanks again for walking us through the warehouse logistics today I wanted to confirm that our team reviewed the updated shipping rates and everything looks solid for next month please send over the final service agreement when you have a moment so we can get it signed before Wednesday"
+      ];
+
+      let notes = [];
+      let activeNoteId = null;
+      let activeTagFilter = 'All';
+      let searchQuery = '';
+      let demoIndex = 0;
+      let autoCleanOnStop = true;
+
+      // Speech Recognition State
+      const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+      let recognition = null;
+      let isRecording = false;
+      let isPaused = false;
+      let timerInterval = null;
+      let secondsElapsed = 0;
+      let demoTypingInterval = null;
+      let sessionStartRaw = '';
+
+      // =========================================================================
+      // 2. DOM REFERENCES
+      // =========================================================================
+      const el = {
+        vaultSidebar: document.getElementById('vault-sidebar'),
+        sidebarBackdrop: document.getElementById('sidebar-backdrop'),
+        mobileVaultBtn: document.getElementById('mobile-vault-btn'),
+        closeVaultBtn: document.getElementById('close-vault-btn'),
+        vaultCount: document.getElementById('vault-count'),
+        notesList: document.getElementById('notes-list'),
+        searchInput: document.getElementById('search-input'),
+        tagFilters: document.getElementById('tag-filters'),
+
+        newNoteBtn: document.getElementById('new-note-btn'),
+        exportMdBtn: document.getElementById('export-md-btn'),
+        deleteNoteBtn: document.getElementById('delete-note-btn'),
+        copyBtn: document.getElementById('copy-btn'),
+
+        recordBtn: document.getElementById('record-btn'),
+        recordIcon: document.getElementById('record-icon'),
+        recordLabel: document.getElementById('record-label'),
+        pauseBtn: document.getElementById('pause-btn'),
+        pauseIcon: document.getElementById('pause-icon'),
+        pauseLabel: document.getElementById('pause-label'),
+        visualizer: document.getElementById('visualizer'),
+        recordingTimer: document.getElementById('recording-timer'),
+        langSelect: document.getElementById('lang-select'),
+        demoBtn: document.getElementById('demo-btn'),
+        autoCleanToggle: document.getElementById('auto-clean-toggle'),
+        interimBox: document.getElementById('interim-box'),
+        interimText: document.getElementById('interim-text'),
+
+        noteTitle: document.getElementById('note-title'),
+        noteComment: document.getElementById('note-comment'),
+        noteBody: document.getElementById('note-body'),
+        noteTimestamp: document.getElementById('note-timestamp'),
+        wordCount: document.getElementById('word-count'),
+        modeBadge: document.getElementById('mode-badge'),
+        noteTagInput: document.getElementById('note-tag-input'),
+
+        transformBtns: document.querySelectorAll('.transform-btn'),
+        revertRawBtn: document.getElementById('revert-raw-btn'),
+        checklistView: document.getElementById('checklist-view'),
+        checklistItems: document.getElementById('checklist-items'),
+        addTaskBtn: document.getElementById('add-task-btn'),
+        editorWrapper: document.getElementById('editor-wrapper'),
+        toastContainer: document.getElementById('toast-container')
+      };
+
+      // =========================================================================
+      // 3. UTILITIES (Toast, Formatting, ID generation)
+      // =========================================================================
+      function showToast(message, type = 'info') {
+        const toast = document.createElement('div');
+        const colors = {
+          info: 'bg-ink-900 text-paper-50',
+          success: 'bg-emerald-800 text-white',
+          warning: 'bg-amber-800 text-white'
+        };
+        toast.className = `${colors[type] || colors.info} px-4 py-2.5 rounded-xl shadow-lg text-xs font-medium flex items-center gap-2 transition-all duration-300 transform translate-y-2 opacity-0`;
+        toast.innerHTML = `<i class="fa-solid ${type === 'success' ? 'fa-circle-check text-emerald-300' : 'fa-circle-info text-amber-300'}"></i><span>${message}</span>`;
+        el.toastContainer.appendChild(toast);
+
+        requestAnimationFrame(() => {
+          toast.classList.remove('translate-y-2', 'opacity-0');
+        });
+
+        setTimeout(() => {
+          toast.classList.add('opacity-0', 'translate-y-2');
+          setTimeout(() => toast.remove(), 300);
+        }, 2800);
+      }
+
+      function generateId() {
+        return 'note_' + Date.now() + '_' + Math.random().toString(36).substring(2, 7);
+      }
+
+      function formatTimestamp(ts) {
+        const date = new Date(ts);
+        return date.toLocaleDateString(undefined, {
+          month: 'short',
+          day: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit'
+        });
+      }
+
+      function countWords(text) {
+        const trimmed = (text || '').trim();
+        return trimmed ? trimmed.split(/\s+/).length : 0;
+      }
+
+      function autoResizeTextarea() {
+        el.noteBody.style.height = 'auto';
+        el.noteBody.style.height = Math.max(340, el.noteBody.scrollHeight) + 'px';
+      }
+
+      // =========================================================================
+      // 4. SMART LOCAL TRANSFORMATION ENGINE (100% Offline, Meaning-Preserving)
+      // =========================================================================
+      const LocalTransformer = {
+        /**
+         * Strips filler clumps and mid-sentence false starts while preserving
+         * names, technical terms, and original intent.
+         */
+        trimClutterAndFalseStarts(raw) {
+          let text = (raw || '').trim();
+          if (!text) return '';
+
+          // Collapse repeated identical words ("the the", "I I")
+          text = text.replace(/\b(\w+)\s+\1\b/gi, '$1');
+
+          // Remove false-start self-corrections like "I need to — actually let me..." or "...wait no..."
+          text = text.replace(/\b[^.!?\n]{1,45}?\s*(?:—|--|\.\.\.)\s*(?:actually|wait no|sorry|i mean)\b/gi, '');
+
+          // Remove filler words/clumps without altering surrounding nouns/verbs
+          text = text
+            .replace(/\b(um+|uh+|er+|ah+|you know|like i said|sort of|kind of)\b/gi, ' ')
+            .replace(/\s+([,.;!?])/g, '$1')
+            .replace(/\s+/g, ' ')
+            .trim();
+
+          return text;
+        },
+
+        /**
+         * Splits speech into clean readable clauses/sentences without heavy rewrites.
+         */
+        segmentSpeech(raw) {
+          const text = this.trimClutterAndFalseStarts(raw);
+          if (!text) return [];
+
+          // Break before clear spoken transition cues when punctuation is missing
+          const transitionRegex = /\s+(?=(also|and then|next|second|third|finally|remind me to|we need to|we should|don't forget to|please|oh and|however|so anyway|first priority)\b)/gi;
+          const segmented = text.replace(transitionRegex, '. ');
+
+          const rawSentences = segmented
+            .split(/(?<=[.!?])\s+|\n+/)
+            .map(s => s.trim())
+            .filter(Boolean);
+
+          return rawSentences.map(sentence => {
+            let cleaned = sentence.replace(/^(okay so|so|and|um|uh|well|oh and)\s+/i, '').trim();
+            if (!cleaned) cleaned = sentence;
+            cleaned = cleaned.charAt(0).toUpperCase() + cleaned.slice(1);
+            cleaned = cleaned.replace(/\bi\b/g, 'I');
+            if (!/[.!?]$/.test(cleaned)) cleaned += '.';
+            return cleaned;
+          });
+        },
+
+        /**
+         * Mode 1: Clean Note — Punctuated, capitalized, grouped into readable paragraphs.
+         */
+        toCleanNote(raw) {
+          const sentences = this.segmentSpeech(raw);
+          if (!sentences.length) return '';
+
+          const paragraphs = [];
+          for (let i = 0; i < sentences.length; i += 3) {
+            paragraphs.push(sentences.slice(i, i + 3).join(' '));
+          }
+          return paragraphs.join('\n\n');
+        },
+
+        /**
+         * Mode 2: Action Checklist — Extracts actionable commitments & to-dos.
+         */
+        toChecklistItems(raw) {
+          const sentences = this.segmentSpeech(raw);
+          if (!sentences.length) return [];
+
+          const actionTriggers = /\b(need to|remind me to|should|must|have to|follow up|send|schedule|check|fix|add|record|confirm|get|review|create|call|email|finish|prepare|update|buy)\b/i;
+
+          const items = sentences.map(s => {
+            let task = s.replace(/\.$/, '');
+            task = task
+              .replace(/^(also\s+)?(remind me to|we need to|i need to|we should|i should|we must|let's|please|don't forget to|first priority is|second|third|finally)\s+/i, '')
+              .trim();
+            task = task.charAt(0).toUpperCase() + task.slice(1);
+            return {
+              id: 'task_' + Math.random().toString(36).substring(2, 8),
+              text: task,
+              done: false,
+              isExplicitAction: actionTriggers.test(s)
+            };
+          });
+
+          const explicit = items.filter(i => i.isExplicitAction);
+          return explicit.length > 0 ? explicit : items;
+        },
+
+        /**
+         * Mode 3: Bullet Summary — Concise takeaways.
+         */
+        toBulletSummary(raw) {
+          const sentences = this.segmentSpeech(raw);
+          if (!sentences.length) return '';
+
+          const bullets = sentences.map(s => `• ${s}`);
+          return `KEY TAKEAWAYS\n\n${bullets.join('\n')}`;
+        },
+
+        /**
+         * Mode 4: Email Draft — Formats spoken thought into a ready-to-send email.
+         */
+        toEmailDraft(raw, title) {
+          const sentences = this.segmentSpeech(raw);
+          if (!sentences.length) return '';
+
+          const hiMatch = raw.match(/\b(?:hi|hello|dear|to)\s+([A-Z][a-z]+)\b/);
+          const recipient = hiMatch ? hiMatch[1] : '[Name]';
+
+          let bodySentences = [...sentences];
+          if (/^(hi|hello|hey)\b/i.test(bodySentences[0])) {
+            bodySentences[0] = bodySentences[0].replace(/^(hi|hello|hey)\s+[a-z]+[,.\s]*/i, '');
+            if (bodySentences[0]) {
+              bodySentences[0] = bodySentences[0].charAt(0).toUpperCase() + bodySentences[0].slice(1);
+            } else {
+              bodySentences.shift();
+            }
+          }
+
+          const subject = title && title !== 'Untitled Voice Note'
+            ? title
+            : (bodySentences[0] || 'Quick Follow-Up').replace(/\.$/, '').slice(0, 56);
+
+          const body = bodySentences.join('\n\n');
+          return `Subject: ${subject}\n\nHi ${recipient},\n\n${body}\n\nBest regards,\n[Your Name]`;
+        }
+      };
+
+      // =========================================================================
+      // 5. PREFS, VAULT PERSISTENCE & RENDERING
+      // =========================================================================
+      function loadPrefs() {
+        try {
+          const rawPrefs = localStorage.getItem(PREFS_KEY);
+          if (rawPrefs) {
+            const parsed = JSON.parse(rawPrefs);
+            if (typeof parsed.autoCleanOnStop === 'boolean') {
+              autoCleanOnStop = parsed.autoCleanOnStop;
+            }
+          }
+        } catch (_) {}
+        el.autoCleanToggle.checked = autoCleanOnStop;
+      }
+
+      function savePrefs() {
+        try {
+          localStorage.setItem(PREFS_KEY, JSON.stringify({ autoCleanOnStop }));
+        } catch (_) {}
+      }
+
+      function loadNotes() {
+        try {
+          const saved = localStorage.getItem(STORAGE_KEY);
+          notes = saved ? JSON.parse(saved) : [];
+        } catch (err) {
+          console.error('Failed to read localStorage:', err);
+          notes = [];
+        }
+
+        if (notes.length === 0) {
+          const blankNote = {
+            id: generateId(),
+            title: '',
+            comment: '',
+            rawTranscript: '',
+            content: '',
+            mode: 'clean',
+            checklist: [],
+            tag: '',
+            updatedAt: Date.now()
+          };
+          notes.push(blankNote);
+          saveNotes();
+        }
+
+        activeNoteId = notes[0].id;
+      }
+
+      function saveNotes() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(notes));
+        } catch (err) {
+          showToast('Storage quota warning: consider exporting older notes.', 'warning');
+        }
+        renderVault();
+      }
+
+      function getActiveNote() {
+        return notes.find(n => n.id === activeNoteId) || notes[0];
+      }
+
+      function createNewNote() {
+        stopRecording(false);
+        const note = {
+          id: generateId(),
+          title: '',
+          comment: '',
+          rawTranscript: '',
+          content: '',
+          mode: autoCleanOnStop ? 'clean' : 'raw',
+          checklist: [],
+          tag: '',
+          updatedAt: Date.now()
+        };
+        notes.unshift(note);
+        activeNoteId = note.id;
+        saveNotes();
+        renderActiveNote();
+        el.noteBody.focus();
+        closeMobileSidebar();
+      }
+
+      function deleteActiveNote() {
+        if (notes.length <= 1) {
+          const current = getActiveNote();
+          current.title = '';
+          current.comment = '';
+          current.rawTranscript = '';
+          current.content = '';
+          current.mode = autoCleanOnStop ? 'clean' : 'raw';
+          current.checklist = [];
+          current.tag = '';
+          current.updatedAt = Date.now();
+          saveNotes();
+          renderActiveNote();
+          showToast('Note cleared');
+          return;
+        }
+
+        notes = notes.filter(n => n.id !== activeNoteId);
+        activeNoteId = notes[0].id;
+        saveNotes();
+        renderActiveNote();
+        showToast('Note deleted');
+      }
+
+      function renderTagFilters() {
+        const tags = ['All', ...new Set(notes.map(n => (n.tag || '').trim()).filter(Boolean))];
+        el.tagFilters.innerHTML = tags.map(tag => {
+          const isActive = activeTagFilter === tag;
+          return `<button data-tag="${tag}" class="tag-pill px-2.5 py-1 rounded-lg text-xs font-medium whitespace-nowrap transition cursor-pointer ${
+            isActive
+              ? 'bg-ink-900 text-paper-50'
+              : 'bg-paper-200/70 text-ink-700 hover:bg-paper-200'
+          }">${tag}</button>`;
+        }).join('');
+
+        el.tagFilters.querySelectorAll('.tag-pill').forEach(btn => {
+          btn.addEventListener('click', () => {
+            activeTagFilter = btn.dataset.tag;
+            renderVault();
+          });
+        });
+      }
+
+      function renderVault() {
+        renderTagFilters();
+
+        const filtered = notes.filter(note => {
+          const matchesTag = activeTagFilter === 'All' || (note.tag || '').trim() === activeTagFilter;
+          const q = searchQuery.toLowerCase();
+          const matchesSearch = !q ||
+            (note.title || '').toLowerCase().includes(q) ||
+            (note.comment || '').toLowerCase().includes(q) ||
+            (note.content || '').toLowerCase().includes(q) ||
+            (note.tag || '').toLowerCase().includes(q);
+          return matchesTag && matchesSearch;
+        });
+
+        el.vaultCount.textContent = notes.length;
+
+        if (filtered.length === 0) {
+          el.notesList.innerHTML = `
+            <div class="text-center py-10 px-4 text-xs text-ink-500">
+              <i class="fa-regular fa-folder-open text-lg mb-2 block text-ink-400"></i>
+              No matching notes found.
+            </div>
+          `;
+          return;
+        }
+
+        el.notesList.innerHTML = filtered.map(note => {
+          const isSelected = note.id === activeNoteId;
+          const title = (note.title || '').trim() || 'Untitled Voice Note';
+          const preview = (note.content || note.rawTranscript || 'Empty note...').replace(/\n+/g, ' ').slice(0, 78);
+          const tagHtml = note.tag
+            ? `<span class="px-1.5 py-0.5 rounded bg-amber-100/80 text-amber-900 text-[10px] font-medium">${note.tag}</span>`
+            : '';
+
+          return `
+            <div data-id="${note.id}" class="note-card p-3 rounded-xl cursor-pointer transition border ${
+              isSelected
+                ? 'bg-white border-ink-900/20 shadow-xs'
+                : 'bg-transparent border-transparent hover:bg-paper-200/50'
+            }">
+              <div class="flex items-start justify-between gap-2 mb-1">
+                <h3 class="font-semibold text-sm text-ink-900 truncate">${title}</h3>
+                ${tagHtml}
+              </div>
+              <p class="text-xs text-ink-500 line-clamp-2 leading-relaxed mb-2">${preview}</p>
+              <div class="flex items-center justify-between text-[11px] text-ink-400">
+                <span>${formatTimestamp(note.updatedAt)}</span>
+                <span>${countWords(note.content)} words</span>
+              </div>
+            </div>
+          `;
+        }).join('');
+
+        el.notesList.querySelectorAll('.note-card').forEach(card => {
+          card.addEventListener('click', () => {
+            stopRecording(false);
+            activeNoteId = card.dataset.id;
+            renderVault();
+            renderActiveNote();
+            closeMobileSidebar();
+          });
+        });
+      }
+
+      function renderChecklist(note) {
+        el.checklistItems.innerHTML = note.checklist.map((item, idx) => `
+          <div class="flex items-center gap-3 p-3 rounded-xl bg-white border border-paper-200 shadow-2xs group">
+            <input type="checkbox" data-idx="${idx}" ${item.done ? 'checked' : ''} class="task-checkbox w-4 h-4 rounded accent-ink-900 cursor-pointer" />
+            <input type="text" data-idx="${idx}" value="${item.text.replace(/"/g, '&quot;')}" class="task-text flex-1 bg-transparent text-sm sm:text-base ${item.done ? 'line-through text-ink-400' : 'text-ink-900'} focus:outline-none" />
+            <button data-idx="${idx}" class="remove-task-btn opacity-60 sm:opacity-0 group-hover:opacity-100 text-ink-400 hover:text-rose-600 p-1 transition cursor-pointer" title="Remove task">
+              <i class="fa-solid fa-xmark text-xs"></i>
+            </button>
+          </div>
+        `).join('');
+
+        const syncChecklistToNote = () => {
+          note.content = note.checklist
+            .map(i => `- [${i.done ? 'x' : ' '}] ${i.text}`)
+            .join('\n');
+          note.updatedAt = Date.now();
+          el.wordCount.textContent = `${countWords(note.content)} words`;
+          saveNotes();
+        };
+
+        el.checklistItems.querySelectorAll('.task-checkbox').forEach(cb => {
+          cb.addEventListener('change', (e) => {
+            const idx = Number(e.target.dataset.idx);
+            note.checklist[idx].done = e.target.checked;
+            syncChecklistToNote();
+            renderChecklist(note);
+          });
+        });
+
+        el.checklistItems.querySelectorAll('.task-text').forEach(inp => {
+          inp.addEventListener('input', (e) => {
+            const idx = Number(e.target.dataset.idx);
+            note.checklist[idx].text = e.target.value;
+            syncChecklistToNote();
+          });
+        });
+
+        el.checklistItems.querySelectorAll('.remove-task-btn').forEach(btn => {
+          btn.addEventListener('click', (e) => {
+            const idx = Number(e.currentTarget.dataset.idx);
+            note.checklist.splice(idx, 1);
+            syncChecklistToNote();
+            renderChecklist(note);
+          });
+        });
+      }
+
+      function renderActiveNote() {
+        const note = getActiveNote();
+        if (!note) return;
+
+        el.noteTitle.value = note.title || '';
+        el.noteComment.value = note.comment || '';
+        el.noteBody.value = note.content || '';
+        el.noteTagInput.value = note.tag || '';
+        el.noteTimestamp.innerHTML = `<i class="fa-regular fa-clock"></i> ${formatTimestamp(note.updatedAt)}`;
+        el.wordCount.textContent = `${countWords(note.content)} words`;
+
+        const modeLabels = {
+          raw: 'Raw Transcript',
+          clean: 'Clean Note',
+          checklist: 'Action Checklist',
+          summary: 'Bullet Summary',
+          email: 'Email Draft'
+        };
+        el.modeBadge.textContent = modeLabels[note.mode] || 'Clean Note';
+
+        el.transformBtns.forEach(btn => {
+          const active = btn.dataset.mode === note.mode;
+          btn.classList.toggle('bg-ink-900', active);
+          btn.classList.toggle('text-paper-50', active);
+          btn.classList.toggle('border-ink-900', active);
+          btn.classList.toggle('bg-white', !active);
+          btn.classList.toggle('text-ink-800', !active);
+        });
+
+        // Show Raw Transcript toggle whenever a raw transcript exists and differs from current view
+        const hasRawDiff = Boolean(note.rawTranscript) && (note.mode !== 'raw' || note.content !== note.rawTranscript);
+        if (hasRawDiff) {
+          el.revertRawBtn.classList.remove('hidden');
+        } else {
+          el.revertRawBtn.classList.add('hidden');
+        }
+
+        if (note.mode === 'checklist') {
+          el.checklistView.classList.remove('hidden');
+          el.editorWrapper.classList.add('hidden');
+          renderChecklist(note);
+        } else {
+          el.checklistView.classList.add('hidden');
+          el.editorWrapper.classList.remove('hidden');
+          autoResizeTextarea();
+        }
+      }
+
+      // =========================================================================
+      // 6. TRANSFORMATION HANDLER
+      // =========================================================================
+      function applyTransformation(mode, opts = { silentToast: false }) {
+        const note = getActiveNote();
+        const sourceText = (note.rawTranscript || note.content || '').trim();
+
+        if (!sourceText) {
+          if (!opts.silentToast) {
+            showToast('Speak or type something first to transform it.', 'warning');
+          }
+          return;
+        }
+
+        if (!note.rawTranscript) {
+          note.rawTranscript = sourceText;
+        }
+
+        note.mode = mode;
+
+        if (mode === 'clean') {
+          note.content = LocalTransformer.toCleanNote(note.rawTranscript);
+          if (!opts.silentToast) showToast('Formatted into Clean Note', 'success');
+        } else if (mode === 'checklist') {
+          note.checklist = LocalTransformer.toChecklistItems(note.rawTranscript);
+          note.content = note.checklist.map(i => `- [ ] ${i.text}`).join('\n');
+          if (!opts.silentToast) showToast(`Extracted ${note.checklist.length} action items`, 'success');
+        } else if (mode === 'summary') {
+          note.content = LocalTransformer.toBulletSummary(note.rawTranscript);
+          if (!opts.silentToast) showToast('Generated Bullet Summary', 'success');
+        } else if (mode === 'email') {
+          note.content = LocalTransformer.toEmailDraft(note.rawTranscript, note.title);
+          if (!opts.silentToast) showToast('Drafted ready-to-send Email', 'success');
+        } else if (mode === 'raw') {
+          note.content = note.rawTranscript;
+          if (!opts.silentToast) showToast('Switched to Raw Transcript');
+        }
+
+        if (!note.title.trim()) {
+          const firstLine = LocalTransformer.segmentSpeech(note.rawTranscript)[0] || '';
+          note.title = firstLine.replace(/\.$/, '').split(' ').slice(0, 6).join(' ');
+        }
+
+        note.updatedAt = Date.now();
+        saveNotes();
+        renderActiveNote();
+      }
+
+      // =========================================================================
+      // 7. WEB SPEECH API & LIVE DICTATION ENGINE
+      // =========================================================================
+      function updateTimerUI() {
+        const mins = String(Math.floor(secondsElapsed / 60)).padStart(2, '0');
+        const secs = String(secondsElapsed % 60).padStart(2, '0');
+        el.recordingTimer.textContent = `${mins}:${secs}`;
+      }
+
+      function startTimer() {
+        clearInterval(timerInterval);
+        timerInterval = setInterval(() => {
+          if (!isPaused) {
+            secondsElapsed++;
+            updateTimerUI();
+          }
+        }, 1000);
+      }
+
+      function stopTimer() {
+        clearInterval(timerInterval);
+        secondsElapsed = 0;
+        updateTimerUI();
+      }
+
+      function appendSpokenText(finalChunk) {
+        const note = getActiveNote();
+        // While actively dictating, stream live speech into the raw transcript safely
+        const baseRaw = note.rawTranscript || '';
+        const separator = baseRaw && !baseRaw.endsWith(' ') && !baseRaw.endsWith('\n') ? ' ' : '';
+        note.rawTranscript = baseRaw + separator + finalChunk.trim();
+        note.content = note.rawTranscript;
+        note.mode = 'raw';
+        note.updatedAt = Date.now();
+
+        saveNotes();
+        renderActiveNote();
+      }
+
+      function runCleanupPassOnStop() {
+        const note = getActiveNote();
+        const raw = (note.rawTranscript || '').trim();
+        if (!raw || raw === sessionStartRaw.trim()) return;
+
+        if (autoCleanOnStop) {
+          applyTransformation('clean', { silentToast: true });
+          showToast('Cleaned note on stop — Raw Transcript preserved', 'success');
+        } else {
+          note.mode = 'raw';
+          note.content = raw;
+          saveNotes();
+          renderActiveNote();
+        }
+      }
+
+      function startRecording() {
+        if (demoTypingInterval) {
+          clearInterval(demoTypingInterval);
+          demoTypingInterval = null;
+        }
+
+        const currentNote = getActiveNote();
+        sessionStartRaw = currentNote.rawTranscript || '';
+
+        if (!SpeechRecognition) {
+          showToast('Browser Speech API unavailable here — launching voice simulator!', 'warning');
+          runVoiceSimulation();
+          return;
+        }
+
+        try {
+          recognition = new SpeechRecognition();
+          recognition.continuous = true;
+          recognition.interimResults = true;
+          recognition.lang = el.langSelect.value;
+
+          recognition.onstart = () => {
+            isRecording = true;
+            isPaused = false;
+            setRecordingUI(true);
+            startTimer();
+          };
+
+          recognition.onresult = (event) => {
+            if (isPaused) return;
+            let interim = '';
+            let finalTranscript = '';
+
+            for (let i = event.resultIndex; i < event.results.length; i++) {
+              const transcript = event.results[i][0].transcript;
+              if (event.results[i].isFinal) {
+                finalTranscript += transcript + ' ';
+              } else {
+                interim += transcript;
+              }
+            }
+
+            if (interim) {
+              el.interimBox.classList.remove('hidden');
+              el.interimText.textContent = interim;
+            } else {
+              el.interimBox.classList.add('hidden');
+            }
+
+            if (finalTranscript.trim()) {
+              appendSpokenText(finalTranscript);
+            }
+          };
+
+          recognition.onerror = (event) => {
+            if (event.error === 'not-allowed') {
+              showToast('Microphone permission denied. Try "Simulate Voice" to test!', 'warning');
+            } else if (event.error !== 'aborted') {
+              showToast(`Speech recognition notice: ${event.error}`, 'warning');
+            }
+            stopRecording(true);
+          };
+
+          recognition.onend = () => {
+            if (isRecording && !isPaused) {
+              try {
+                recognition.start();
+              } catch (_) {
+                stopRecording(true);
+              }
+            }
+          };
+
+          recognition.start();
+        } catch (err) {
+          showToast('Could not start microphone. Use Simulate Voice instead.', 'warning');
+          stopRecording(false);
+        }
+      }
+
+      function togglePauseRecording() {
+        if (!isRecording) return;
+        isPaused = !isPaused;
+
+        if (isPaused) {
+          if (recognition) recognition.stop();
+          el.pauseIcon.className = 'fa-solid fa-play';
+          el.pauseLabel.textContent = 'Resume';
+          el.interimBox.classList.remove('hidden');
+          el.interimText.textContent = 'Dictation paused...';
+        } else {
+          el.pauseIcon.className = 'fa-solid fa-pause';
+          el.pauseLabel.textContent = 'Pause';
+          el.interimText.textContent = 'Listening...';
+          if (recognition) {
+            try { recognition.start(); } catch (_) {}
+          }
+        }
+      }
+
+      function stopRecording(runCleanup = true) {
+        const wasRecording = isRecording;
+        isRecording = false;
+        isPaused = false;
+        if (recognition) {
+          try { recognition.stop(); } catch (_) {}
+          recognition = null;
+        }
+        if (demoTypingInterval) {
+          clearInterval(demoTypingInterval);
+          demoTypingInterval = null;
+        }
+        stopTimer();
+        setRecordingUI(false);
+        el.interimBox.classList.add('hidden');
+
+        if (wasRecording && runCleanup) {
+          runCleanupPassOnStop();
+        }
+      }
+
+      function setRecordingUI(active) {
+        if (active) {
+          el.recordBtn.classList.remove('bg-rose-600', 'hover:bg-rose-700');
+          el.recordBtn.classList.add('bg-ink-900', 'hover:bg-ink-700');
+          el.recordIcon.className = 'fa-solid fa-stop text-rose-400';
+          el.recordLabel.textContent = 'Stop';
+
+          el.pauseBtn.classList.remove('hidden');
+          el.pauseBtn.classList.add('inline-flex');
+          el.pauseIcon.className = 'fa-solid fa-pause';
+          el.pauseLabel.textContent = 'Pause';
+
+          el.visualizer.classList.remove('hidden');
+          el.visualizer.classList.add('flex');
+        } else {
+          el.recordBtn.classList.add('bg-rose-600', 'hover:bg-rose-700');
+          el.recordBtn.classList.remove('bg-ink-900', 'hover:bg-ink-700');
+          el.recordIcon.className = 'fa-solid fa-microphone';
+          el.recordLabel.textContent = 'Start Dictating';
+
+          el.pauseBtn.classList.add('hidden');
+          el.pauseBtn.classList.remove('inline-flex');
+
+          el.visualizer.classList.add('hidden');
+          el.visualizer.classList.remove('flex');
+        }
+      }
+
+      /**
+       * Realistic Demo Voice Simulation (for environments without a mic)
+       */
+      function runVoiceSimulation() {
+        stopRecording(false);
+
+        const current = getActiveNote();
+        if (countWords(current.rawTranscript || current.content) > 15) {
+          createNewNote();
+        }
+
+        sessionStartRaw = getActiveNote().rawTranscript || '';
+        const sample = DEMO_SAMPLES[demoIndex % DEMO_SAMPLES.length];
+        demoIndex++;
+
+        const words = sample.split(' ');
+        let pointer = 0;
+
+        isRecording = true;
+        setRecordingUI(true);
+        startTimer();
+        el.interimBox.classList.remove('hidden');
+        el.interimText.textContent = 'Simulating live voice stream...';
+
+        demoTypingInterval = setInterval(() => {
+          if (isPaused) return;
+
+          if (pointer >= words.length) {
+            stopRecording(true);
+            return;
+          }
+
+          const nextWord = words[pointer];
+          const previewSlice = words.slice(pointer, Math.min(pointer + 4, words.length)).join(' ');
+          el.interimText.textContent = previewSlice + '...';
+
+          appendSpokenText(nextWord);
+          pointer++;
+        }, 130);
+      }
+
+      // =========================================================================
+      // 8. EXPORT (.MD) & CLIPBOARD
+      // =========================================================================
+      function copyCurrentNote() {
+        const note = getActiveNote();
+        const title = (note.title || '').trim();
+        const commentLine = (note.comment || '').trim() ? `Note: ${note.comment.trim()}\n\n` : '';
+        const textToCopy = (title ? `${title}\n\n` : '') + commentLine + (note.content || '');
+
+        if (!textToCopy.trim()) {
+          showToast('Nothing to copy yet', 'warning');
+          return;
+        }
+
+        const temp = document.createElement('textarea');
+        temp.value = textToCopy;
+        temp.style.position = 'fixed';
+        temp.style.opacity = '0';
+        document.body.appendChild(temp);
+        temp.select();
+        try {
+          document.execCommand('copy');
+          showToast('Copied to clipboard', 'success');
+        } catch (err) {
+          showToast('Unable to copy automatically', 'warning');
+        }
+        document.body.removeChild(temp);
+      }
+
+      function exportMarkdownFile() {
+        const note = getActiveNote();
+        const title = (note.title || '').trim() || 'Untitled Voice Note';
+        const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'voxnote';
+        const tagLine = note.tag ? `**Tag:** #${note.tag.replace(/\s+/g, '')}  \n` : '';
+        const commentLine = note.comment ? `> ${note.comment.trim()}\n\n` : '';
+        const dateLine = `**Date:** ${formatTimestamp(note.updatedAt)}\n\n---\n\n`;
+        const markdown = `# ${title}\n\n${tagLine}${dateLine}${commentLine}${note.content || ''}\n`;
+
+        const blob = new Blob([markdown], { type: 'text/markdown;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = `${slug}.md`;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        URL.revokeObjectURL(url);
+
+        showToast(`Downloaded ${slug}.md`, 'success');
+      }
+
+      // =========================================================================
+      // 9. MOBILE DRAWER & EVENT LISTENERS
+      // =========================================================================
+      function openMobileSidebar() {
+        el.vaultSidebar.classList.remove('-translate-x-full');
+        el.sidebarBackdrop.classList.remove('hidden');
+      }
+
+      function closeMobileSidebar() {
+        el.vaultSidebar.classList.add('-translate-x-full');
+        el.sidebarBackdrop.classList.add('hidden');
+      }
+
+      function bindEvents() {
+        el.mobileVaultBtn.addEventListener('click', openMobileSidebar);
+        el.closeVaultBtn.addEventListener('click', closeMobileSidebar);
+        el.sidebarBackdrop.addEventListener('click', closeMobileSidebar);
+
+        el.searchInput.addEventListener('input', (e) => {
+          searchQuery = e.target.value;
+          renderVault();
+        });
+
+        el.newNoteBtn.addEventListener('click', createNewNote);
+        el.exportMdBtn.addEventListener('click', exportMarkdownFile);
+        el.deleteNoteBtn.addEventListener('click', deleteActiveNote);
+        el.copyBtn.addEventListener('click', copyCurrentNote);
+
+        el.autoCleanToggle.addEventListener('change', (e) => {
+          autoCleanOnStop = e.target.checked;
+          savePrefs();
+          showToast(autoCleanOnStop ? 'Auto-clean on stop enabled' : 'Auto-clean on stop off (Raw mode on stop)');
+        });
+
+        el.recordBtn.addEventListener('click', () => {
+          if (isRecording) {
+            stopRecording(true);
+          } else {
+            startRecording();
+          }
+        });
+        el.pauseBtn.addEventListener('click', togglePauseRecording);
+        el.demoBtn.addEventListener('click', runVoiceSimulation);
+
+        el.transformBtns.forEach(btn => {
+          btn.addEventListener('click', () => applyTransformation(btn.dataset.mode));
+        });
+        el.revertRawBtn.addEventListener('click', () => applyTransformation('raw'));
+
+        el.addTaskBtn.addEventListener('click', () => {
+          const note = getActiveNote();
+          note.checklist.push({
+            id: 'task_' + Math.random().toString(36).substring(2, 8),
+            text: 'New action item',
+            done: false
+          });
+          note.content = note.checklist.map(i => `- [${i.done ? 'x' : ' '}] ${i.text}`).join('\n');
+          note.updatedAt = Date.now();
+          saveNotes();
+          renderChecklist(note);
+        });
+
+        el.noteTitle.addEventListener('input', (e) => {
+          const note = getActiveNote();
+          note.title = e.target.value;
+          note.updatedAt = Date.now();
+          saveNotes();
+        });
+
+        el.noteComment.addEventListener('input', (e) => {
+          const note = getActiveNote();
+          note.comment = e.target.value;
+          note.updatedAt = Date.now();
+          saveNotes();
+        });
+
+        el.noteTagInput.addEventListener('input', (e) => {
+          const note = getActiveNote();
+          note.tag = e.target.value.trim();
+          note.updatedAt = Date.now();
+          saveNotes();
+        });
+
+        el.noteBody.addEventListener('input', (e) => {
+          const note = getActiveNote();
+          note.content = e.target.value;
+          if (note.mode === 'raw') {
+            note.rawTranscript = e.target.value;
+          }
+          note.updatedAt = Date.now();
+          el.wordCount.textContent = `${countWords(note.content)} words`;
+          autoResizeTextarea();
+          saveNotes();
+        });
+      }
+
+      // Initialize App
+      loadPrefs();
+      loadNotes();
+      bindEvents();
+      renderVault();
+      renderActiveNote();
+    })();
+  </script>
+</body>
+</html>
